@@ -154,6 +154,14 @@ def render_interactive_campus(
         let dragStart = {{ x: 0, y: 0 }};
         let movedDist = 0;
 
+        const SKINS = ["#f5d4b8", "#e0b28e", "#ba8662", "#96684a"];
+        const HAIRS = ["#1e1816", "#2d201a", "#463226", "#141418", "#5a3c28"];
+
+        const collegeColorMap = {{}};
+        for (const [k, z] of Object.entries(snap.zones)) {{
+          if (z.kind === "college") collegeColorMap[k] = z.color;
+        }}
+
         function getFitTransform() {{
           const fitScale = Math.min(canvas.width / snap.w, canvas.height / snap.h);
           const totalScale = fitScale * userZoom;
@@ -221,27 +229,236 @@ def render_interactive_campus(
           `;
         }}
 
-        function drawTrees() {{
-          const treeCoords = [
-            [140, 120], [220, 140], [310, 110], [490, 95], [890, 95], [1060, 125], [1170, 150],
-            [150, 250], [270, 260], [1120, 255], [1220, 270], [150, 540], [270, 560], [490, 650],
-            [890, 650], [1070, 620], [1190, 540], [1220, 440], [530, 180], [860, 180]
-          ];
-          for (const [tx, ty] of treeCoords) {{
-            ctx.fillStyle = "rgba(30, 58, 28, 0.45)";
+        function segDist(px, py, ax, ay, bx, by) {{
+          const dx = bx - ax;
+          const dy = by - ay;
+          const len2 = dx * dx + dy * dy || 1;
+          const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+          return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+        }}
+
+        function drawTreesAndLamps(spokes) {{
+          let seed = 7;
+          const rand = () => {{
+            seed = (seed * 1664525 + 1013904223) % 4294967296;
+            return seed / 4294967296;
+          }};
+          const buildings = Object.values(snap.zones).filter(z => z.kind !== "oval");
+          const trees = [];
+          for (let attempt = 0; attempt < 1500 && trees.length < 44; attempt++) {{
+            const x = 28 + rand() * (snap.w - 56);
+            const y = 66 + rand() * (snap.h - 122);
+            if (buildings.some(z => x >= z.x - 32 && x <= z.x + z.w + 32 && y >= z.y - 36 && y <= z.y + z.h + 36)) continue;
+            if (((x - snap.cx) / 262) ** 2 + ((y - snap.cy) / 144) ** 2 < 1) continue;
+            if (spokes.some(([ax, ay, bx, by]) => segDist(x, y, ax, ay, bx, by) < 34)) continue;
+            if (trees.some(([tx, ty]) => Math.hypot(x - tx, y - ty) < 42)) continue;
+            trees.push([x, y]);
+          }}
+          for (const [tx, ty] of trees) {{
+            ctx.fillStyle = "rgba(58, 95, 44, 0.55)";
             ctx.beginPath();
-            ctx.arc(tx + 3, ty + 5, 14, 0, Math.PI * 2);
+            ctx.arc(tx + 4, ty + 6, 15, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.fillStyle = "#457b37";
+            ctx.fillStyle = "#467c36";
             ctx.beginPath();
-            ctx.arc(tx, ty, 14, 0, Math.PI * 2);
+            ctx.arc(tx, ty, 15, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.fillStyle = "#67a44e";
+            ctx.fillStyle = "#64a04c";
             ctx.beginPath();
-            ctx.arc(tx - 3, ty - 3, 8, 0, Math.PI * 2);
+            ctx.arc(tx - 3, ty - 3, 9, 0, Math.PI * 2);
             ctx.fill();
+          }}
+
+          for (let i = 0; i < 18; i++) {{
+            const a = (i * 2 * Math.PI) / 18;
+            const lx = snap.cx + 246 * Math.cos(a);
+            const ly = snap.cy + 127 * Math.sin(a);
+            ctx.fillStyle = "#fff0aa";
+            ctx.beginPath();
+            ctx.arc(lx, ly, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#5a5a5a";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }}
+        }}
+
+        function drawBuildingDetail(z) {{
+          const {{ x, y, w, h, kind, color, label }} = z;
+          ctx.fillStyle = "rgba(88, 130, 70, 0.65)";
+          ctx.beginPath();
+          ctx.roundRect(x + 6, y + 8, w + 4, h + 4, 8);
+          ctx.fill();
+
+          ctx.fillStyle = "#cec0a8";
+          ctx.beginPath();
+          ctx.roundRect(x - 5, y - 5, w + 10, h + 10, 8);
+          ctx.fill();
+
+          const floorMap = {{
+            college: "#cedbe9",
+            library: "#e2d4be",
+            canteen: "#eedab4",
+            clinic: "#e2f0f8",
+            dorm: "#e8d0c4",
+          }};
+          ctx.fillStyle = floorMap[kind] || "#e5e7eb";
+          ctx.beginPath();
+          ctx.roundRect(x, y, w, h, 5);
+          ctx.fill();
+
+          if (kind === "college") {{
+            ctx.fillStyle = "#fafafa";
+            ctx.fillRect(x + 28, y + 10, w - 56, 4);
+            ctx.fillStyle = "#a88c6c";
+            for (let r = 0; r < 2; r++) {{
+              for (let c = 0; c < 4; c++) {{
+                ctx.fillRect(x + 15 + c * 30, y + 34 + r * 24, 18, 10);
+              }}
+            }}
+          }} else if (kind === "library") {{
+            ctx.fillStyle = "#78563e";
+            for (let r = 0; r < 2; r++) {{
+              for (let c = 0; c < 5; c++) {{
+                ctx.fillRect(x + 10 + c * 23, y + 11 + r * 11, 16, 7);
+              }}
+            }}
+          }} else if (kind === "canteen") {{
+            ctx.fillStyle = "#825a3c";
+            ctx.fillRect(x + 8, y + 10, w - 16, 6);
+            ctx.fillStyle = "#be966e";
+            for (let c = 0; c < 4; c++) {{
+              ctx.fillRect(x + 14 + c * 27, y + 26, 16, 12);
+            }}
+          }} else if (kind === "clinic") {{
+            for (let r = 0; r < 2; r++) {{
+              for (let c = 0; c < 2; c++) {{
+                ctx.fillStyle = "#5fa5e1";
+                ctx.fillRect(x + 10 + c * 32, y + 24 + r * 32, 24, 14);
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(x + 10 + c * 32, y + 24 + r * 32, 6, 14);
+              }}
+            }}
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(x + w - 22, y + 10, 14, 14);
+            ctx.fillStyle = "#dc2d2d";
+            ctx.fillRect(x + w - 17, y + 12, 4, 10);
+            ctx.fillRect(x + w - 20, y + 15, 10, 4);
+          }} else if (kind === "dorm") {{
+            for (let r = 0; r < 2; r++) {{
+              for (let c = 0; c < 2; c++) {{
+                ctx.fillStyle = "#786496";
+                ctx.fillRect(x + 10 + c * 34, y + 20 + r * 36, 26, 15);
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(x + 10 + c * 34, y + 20 + r * 36, 7, 15);
+              }}
+            }}
+          }}
+
+          ctx.fillStyle = color;
+          ctx.fillRect(x, y, w, 8);
+          ctx.strokeStyle = activeZoneKey === z.key ? "#38bdf8" : "#faf5eb";
+          ctx.lineWidth = activeZoneKey === z.key ? 3.5 : 2.5;
+          ctx.strokeRect(x, y, w, h);
+
+          ctx.font = "bold 11px Inter, sans-serif";
+          const tw = ctx.measureText(label).width + 14;
+          ctx.fillStyle = kind === "clinic" ? "#b92a2a" : "#232a34";
+          ctx.beginPath();
+          ctx.roundRect(x + w / 2 - tw / 2, y - 22, tw, 17, 4);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.textAlign = "center";
+          ctx.fillText(label, x + w / 2, y - 10);
+        }}
+
+        function drawStudentCharacter(a) {{
+          const ix = a.x;
+          const iy = a.y;
+          const st = a.state;
+          const shirt = collegeColorMap[a.college] || "#3498db";
+          const skin = SKINS[a.id % SKINS.length];
+          const hair = HAIRS[a.id % HAIRS.length];
+
+          if (st === "I") {{
+            ctx.fillStyle = "rgba(231, 76, 60, 0.22)";
+            ctx.beginPath();
+            ctx.arc(ix, iy - 4, 15, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(231, 76, 60, 0.65)";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }}
+
+          ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+          ctx.beginPath();
+          ctx.ellipse(ix, iy + 6, 6, 2.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (st !== "S") {{
+            ctx.strokeStyle = snap.state_colors[st] || "#ffffff";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.ellipse(ix, iy + 5, 8.5, 4, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }}
+
+          const stride = ((a.id % 5) - 2) * 0.8;
+          ctx.strokeStyle = "#282e3c";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(ix - 2, iy + 2);
+          ctx.lineTo(ix - 2 - stride, iy + 7);
+          ctx.moveTo(ix + 2, iy + 2);
+          ctx.lineTo(ix + 2 + stride, iy + 7);
+          ctx.stroke();
+
+          ctx.fillStyle = "#1e293b";
+          ctx.fillRect(ix - 6, iy - 6, 3, 7);
+          ctx.fillStyle = shirt;
+          ctx.beginPath();
+          ctx.roundRect(ix - 4, iy - 7, 8, 9, 2.5);
+          ctx.fill();
+
+          ctx.fillStyle = skin;
+          ctx.beginPath();
+          ctx.arc(ix, iy - 10, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = hair;
+          ctx.beginPath();
+          ctx.arc(ix, iy - 12, 3.6, Math.PI, Math.PI * 2);
+          ctx.fill();
+
+          if (st === "I") {{
+            ctx.fillStyle = "#e74c3c";
+            ctx.beginPath();
+            ctx.roundRect(ix - 6, iy - 27, 12, 11, 3);
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 9px Inter, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("I", ix, iy - 18);
+          }} else if (st !== "S") {{
+            ctx.fillStyle = snap.state_colors[st];
+            ctx.beginPath();
+            ctx.arc(ix, iy - 19, 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }}
+
+          if (selectedStudent && selectedStudent.id === a.id) {{
+            ctx.strokeStyle = "#facc15";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(ix, iy - 4, 14, 0, Math.PI * 2);
+            ctx.stroke();
           }}
         }}
 
@@ -255,27 +472,44 @@ def render_interactive_campus(
           ctx.translate(offsetX, offsetY);
           ctx.scale(totalScale, totalScale);
 
-          // Campus ground & perimeter roads
-          ctx.fillStyle = "#72a559";
+          ctx.fillStyle = "#76a85c";
           ctx.fillRect(0, 0, snap.w, snap.h);
-          ctx.fillStyle = "#475569";
-          ctx.fillRect(0, 0, snap.w, 38);
+          ctx.fillStyle = "#484e56";
+          ctx.fillRect(0, 0, snap.w, 40);
           ctx.fillRect(0, snap.h - 32, snap.w, 32);
 
-          // Walkways from buildings to Big Oval
-          ctx.strokeStyle = "#d6cbb8";
-          ctx.lineWidth = 14;
+          const spokes = [];
           for (const z of Object.values(snap.zones)) {{
             if (z.kind === "oval") continue;
+            spokes.push([z.x + z.w / 2, z.y + z.h / 2, snap.cx, snap.cy]);
+          }}
+          spokes.push([30, 400, snap.cx, snap.cy]);
+
+          ctx.lineCap = "round";
+          ctx.strokeStyle = "#beb09a";
+          ctx.lineWidth = 20;
+          for (const [ax, ay, bx, by] of spokes) {{
             ctx.beginPath();
-            ctx.moveTo(z.x + z.w / 2, z.y + z.h / 2);
-            ctx.lineTo(snap.cx, snap.cy);
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
+            ctx.stroke();
+          }}
+          ctx.strokeStyle = "#ded2be";
+          ctx.lineWidth = 14;
+          for (const [ax, ay, bx, by] of spokes) {{
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
             ctx.stroke();
           }}
 
-          drawTrees();
+          drawTreesAndLamps(spokes);
 
-          // Big Oval track & field
+          ctx.fillStyle = "#ded2be";
+          ctx.beginPath();
+          ctx.ellipse(snap.cx, snap.cy, 232, 114, 0, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.fillStyle = "#b05846";
           ctx.beginPath();
           ctx.ellipse(snap.cx, snap.cy, 212, 98, 0, 0, Math.PI * 2);
@@ -284,86 +518,86 @@ def render_interactive_campus(
           ctx.lineWidth = activeZoneKey === "OVAL" ? 4 : 2;
           ctx.stroke();
 
-          ctx.fillStyle = "#569649";
+          ctx.strokeStyle = "rgba(236, 214, 200, 0.7)";
+          ctx.lineWidth = 1;
+          for (const [rx, ry] of [[202, 90], [192, 82]]) {{
+            ctx.beginPath();
+            ctx.ellipse(snap.cx, snap.cy, rx, ry, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }}
+
+          ctx.fillStyle = "#549646";
           ctx.beginPath();
           ctx.ellipse(snap.cx, snap.cy, 168, 62, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.strokeStyle = "rgba(248, 250, 252, 0.75)";
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(snap.cx - 95, snap.cy - 34, 190, 68);
+          ctx.strokeStyle = "rgba(240, 246, 240, 0.85)";
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(snap.cx - 98, snap.cy - 36, 196, 72);
           ctx.beginPath();
-          ctx.moveTo(snap.cx, snap.cy - 34);
-          ctx.lineTo(snap.cx, snap.cy + 34);
+          ctx.moveTo(snap.cx, snap.cy - 36);
+          ctx.lineTo(snap.cx, snap.cy + 36);
+          ctx.moveTo(snap.cx - 98, snap.cy - 14);
+          ctx.lineTo(snap.cx - 76, snap.cy - 14);
+          ctx.lineTo(snap.cx - 76, snap.cy + 14);
+          ctx.lineTo(snap.cx - 98, snap.cy + 14);
+          ctx.moveTo(snap.cx + 98, snap.cy - 14);
+          ctx.lineTo(snap.cx + 76, snap.cy - 14);
+          ctx.lineTo(snap.cx + 76, snap.cy + 14);
+          ctx.lineTo(snap.cx + 98, snap.cy + 14);
           ctx.stroke();
 
-          ctx.fillStyle = "#ffffff";
-          ctx.font = "bold 12px Inter, sans-serif";
-          ctx.textAlign = "center";
-          ctx.fillText("BIG OVAL", snap.cx, snap.cy - 44);
+          ctx.beginPath();
+          ctx.arc(snap.cx, snap.cy, 16, 0, Math.PI * 2);
+          ctx.stroke();
 
-          // Buildings & Colleges
+          ctx.fillStyle = "#232a34";
+          ctx.beginPath();
+          ctx.roundRect(snap.cx - 38, snap.cy - 58, 76, 17, 4);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 11px Inter, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("BIG OVAL", snap.cx, snap.cy - 46);
+
           for (const [key, z] of Object.entries(snap.zones)) {{
             if (key === "OVAL") continue;
-            ctx.fillStyle = "rgba(15, 23, 42, 0.28)";
-            ctx.fillRect(z.x + 5, z.y + 6, z.w, z.h);
-
-            ctx.fillStyle = "#e5e7eb";
-            ctx.fillRect(z.x, z.y, z.w, z.h);
-
-            ctx.fillStyle = z.color;
-            ctx.fillRect(z.x, z.y, z.w, 9);
-
-            ctx.strokeStyle = activeZoneKey === key ? "#38bdf8" : "#1e293b";
-            ctx.lineWidth = activeZoneKey === key ? 3.5 : 2;
-            ctx.strokeRect(z.x, z.y, z.w, z.h);
-
-            ctx.fillStyle = "#0f172a";
-            ctx.font = "bold 12px Inter, sans-serif";
-            ctx.fillText(z.label, z.x + z.w / 2, z.y + z.h / 2 + 5);
+            drawBuildingDetail(z);
 
             const zs = snap.zone_stats && snap.zone_stats[key];
             if (zs && zs.present > 0) {{
               const tagText = zs.I > 0 ? `${{zs.present}} std · ${{zs.I}} inf` : `${{zs.present}} std`;
-              ctx.fillStyle = zs.I > 0 ? "rgba(185, 28, 28, 0.9)" : "rgba(15, 23, 42, 0.85)";
-              ctx.fillRect(z.x + z.w / 2 - 42, z.y + z.h + 4, 84, 16);
+              ctx.fillStyle = zs.I > 0 ? "rgba(185, 28, 28, 0.92)" : "rgba(30, 36, 44, 0.88)";
+              ctx.beginPath();
+              ctx.roundRect(z.x + z.w / 2 - 42, z.y + z.h + 4, 84, 16, 5);
+              ctx.fill();
               ctx.fillStyle = "#ffffff";
               ctx.font = "bold 10px Inter, sans-serif";
               ctx.fillText(tagText, z.x + z.w / 2, z.y + z.h + 15);
             }}
           }}
 
-          // Oval occupancy tag
           const ovalStats = snap.zone_stats && snap.zone_stats["OVAL"];
           if (ovalStats && ovalStats.present > 0) {{
             const oText = ovalStats.I > 0 ? `${{ovalStats.present}} std · ${{ovalStats.I}} inf` : `${{ovalStats.present}} std`;
-            ctx.fillStyle = ovalStats.I > 0 ? "rgba(185, 28, 28, 0.9)" : "rgba(15, 23, 42, 0.85)";
-            ctx.fillRect(snap.cx - 44, snap.cy + 40, 88, 16);
+            ctx.fillStyle = ovalStats.I > 0 ? "rgba(185, 28, 28, 0.92)" : "rgba(30, 36, 44, 0.88)";
+            ctx.beginPath();
+            ctx.roundRect(snap.cx - 44, snap.cy + 41, 88, 16, 5);
+            ctx.fill();
             ctx.fillStyle = "#ffffff";
             ctx.font = "bold 10px Inter, sans-serif";
-            ctx.fillText(oText, snap.cx, snap.cy + 51);
+            ctx.fillText(oText, snap.cx, snap.cy + 52);
           }}
 
-          // Animated student agents filtered by selected disease states
-          for (const a of snap.agents) {{
-            if (!visibleSet.has(a.state)) continue;
-            if (a.state === "I") {{
-              ctx.fillStyle = "rgba(231, 76, 60, 0.25)";
-              ctx.beginPath();
-              ctx.arc(a.x, a.y, 11, 0, Math.PI * 2);
-              ctx.fill();
-            }}
-            ctx.fillStyle = snap.state_colors[a.state] || "#38bdf8";
-            ctx.beginPath();
-            ctx.arc(a.x, a.y, a.state === "I" ? 5.2 : 4.0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = (selectedStudent && selectedStudent.id === a.id) ? "#facc15" : "#ffffff";
-            ctx.lineWidth = (selectedStudent && selectedStudent.id === a.id) ? 2.2 : 1.0;
-            ctx.stroke();
+          const filteredAgents = snap.agents
+            .filter(a => visibleSet.has(a.state))
+            .sort((a, b) => a.y - b.y);
+          for (const a of filteredAgents) {{
+            drawStudentCharacter(a);
           }}
 
           if (snap.frac > 0.80) {{
-            ctx.fillStyle = `rgba(15, 23, 42, ${{(snap.frac - 0.80) * 1.6}})`;
+            ctx.fillStyle = `rgba(30, 40, 100, ${{(snap.frac - 0.80) * 1.4}})`;
             ctx.fillRect(0, 0, snap.w, snap.h);
           }}
 
@@ -420,10 +654,10 @@ def render_interactive_campus(
           const pt = screenToWorld(e.clientX, e.clientY);
 
           let hitStudent = null;
-          let bestD = 11;
+          let bestD = 12;
           for (const a of snap.agents) {{
             if (!visibleSet.has(a.state)) continue;
-            const d = Math.hypot(a.x - pt.x, a.y - pt.y);
+            const d = Math.hypot(a.x - pt.x, a.y - 4 - pt.y);
             if (d < bestD) {{
               bestD = d;
               hitStudent = a;
