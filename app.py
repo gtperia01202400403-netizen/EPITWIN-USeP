@@ -182,7 +182,8 @@ t6.markdown(
 )
 
 if st.session_state.running and not sim.finished:
-    for _ in range(st.session_state.speed * 2):
+    step_batches = max(1, st.session_state.speed // 2)
+    for _ in range(step_batches):
         if not sim.finished:
             sim.step(4)
 
@@ -500,5 +501,5 @@ with tab_events:
         st.info("No events recorded yet.")
 
 if st.session_state.running and not sim.finished:
-    time.sleep(0.15)
+    time.sleep(0.35)
     st.rerun()
