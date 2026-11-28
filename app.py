@@ -181,11 +181,15 @@ t6.markdown(
     unsafe_allow_html=True,
 )
 
+trajectory = None
 if st.session_state.running and not sim.finished:
-    step_batches = max(1, st.session_state.speed // 2)
-    for _ in range(step_batches):
-        if not sim.finished:
-            sim.step(4)
+    n_steps = {1: 12, 2: 18, 4: 24, 8: 36}.get(st.session_state.speed, 18)
+    if hasattr(sim, "to_trajectory"):
+        trajectory = sim.to_trajectory(steps=n_steps, dt=4)
+    else:
+        for _ in range(max(1, st.session_state.speed // 2)):
+            if not sim.finished:
+                sim.step(4)
 
 counts = sim.counts()
 rt = sim.rt_estimate()
@@ -228,12 +232,21 @@ with tab_live:
     )
     active_zone = None if selected_zone_pick == "None" else selected_zone_pick
 
-    render_interactive_campus(
-        sim.to_snapshot(),
-        visible_states=visible_states or ["S", "E", "I", "R", "V"],
-        selected_zone=active_zone,
-        height=620,
-    )
+    try:
+        render_interactive_campus(
+            sim.to_snapshot(),
+            visible_states=visible_states or ["S", "E", "I", "R", "V"],
+            selected_zone=active_zone,
+            height=620,
+            trajectory=trajectory,
+        )
+    except TypeError:
+        render_interactive_campus(
+            sim.to_snapshot(),
+            visible_states=visible_states or ["S", "E", "I", "R", "V"],
+            selected_zone=active_zone,
+            height=620,
+        )
 
     if active_zone:
         zinfo = sim.location_summary()[active_zone]
@@ -501,5 +514,5 @@ with tab_events:
         st.info("No events recorded yet.")
 
 if st.session_state.running and not sim.finished:
-    time.sleep(0.35)
+    time.sleep(1.2 if trajectory is not None else 0.5)
     st.rerun()
