@@ -20,6 +20,9 @@ def render_interactive_campus(
     <html>
     <head>
       <style>
+        * {{
+          box-sizing: border-box;
+        }}
         body {{
           margin: 0;
           background: #090e1a;
@@ -56,11 +59,12 @@ def render_interactive_campus(
           gap: 10px;
           pointer-events: none;
           flex-wrap: wrap;
+          z-index: 10;
         }}
         .pill {{
           pointer-events: auto;
-          background: rgba(15, 23, 42, 0.90);
-          border: 1px solid rgba(148, 163, 184, 0.25);
+          background: rgba(15, 23, 42, 0.92);
+          border: 1px solid rgba(148, 163, 184, 0.28);
           border-radius: 8px;
           padding: 6px 12px;
           font-size: 12px;
@@ -73,9 +77,9 @@ def render_interactive_campus(
           gap: 6px;
         }}
         .cam-btns button {{
-          background: rgba(15, 23, 42, 0.92);
+          background: rgba(15, 23, 42, 0.94);
           color: #e2e8f0;
-          border: 1px solid rgba(148, 163, 184, 0.3);
+          border: 1px solid rgba(148, 163, 184, 0.32);
           border-radius: 7px;
           padding: 5px 10px;
           font-size: 12px;
@@ -88,16 +92,19 @@ def render_interactive_campus(
         }}
         .inspector {{
           position: absolute;
-          bottom: 12px;
+          bottom: 14px;
           left: 12px;
-          max-width: 390px;
-          background: rgba(15, 23, 42, 0.94);
-          border: 1px solid rgba(96, 165, 250, 0.35);
+          max-width: 410px;
+          max-height: 170px;
+          overflow-y: auto;
+          background: rgba(15, 23, 42, 0.95);
+          border: 1px solid rgba(96, 165, 250, 0.38);
           border-radius: 10px;
           padding: 10px 13px;
           font-size: 12px;
           line-height: 1.45;
           box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+          z-index: 10;
         }}
         .inspector-title {{
           font-weight: 700;
@@ -106,6 +113,7 @@ def render_interactive_campus(
           display: flex;
           justify-content: space-between;
           align-items: center;
+          gap: 8px;
         }}
         .muted {{
           color: #94a3b8;
@@ -119,18 +127,12 @@ def render_interactive_campus(
           <div class="pill" id="status-pill"></div>
           <div class="cam-btns">
             <button id="zoom-in" title="Zoom In">+</button>
-            <button id="zoom-out" title="Zoom Out">−</button>
+            <button id="zoom-out" title="Zoom Out">-</button>
             <button id="reset-view" title="Reset Zoom & Pan">Reset View</button>
           </div>
         </div>
         <canvas id="campus" width="{snapshot['w']}" height="{snapshot['h']}"></canvas>
-        <div class="inspector" id="inspector">
-          <div class="inspector-title">
-            <span>Campus Selection Inspector</span>
-            <span class="muted">Click a building or student</span>
-          </div>
-          <div class="muted">Drag canvas to pan · Scroll wheel or +/- to zoom · Click any college, Oval, Library, Canteen, Clinic, Dorm, or student agent.</div>
-        </div>
+        <div class="inspector" id="inspector"></div>
       </div>
 
       <script>
@@ -145,12 +147,20 @@ def render_interactive_campus(
         const inspector = document.getElementById("inspector");
         const statusPill = document.getElementById("status-pill");
 
-        let scale = 1.0;
+        let userZoom = 1.0;
         let panX = 0.0;
         let panY = 0.0;
         let isDragging = false;
         let dragStart = {{ x: 0, y: 0 }};
         let movedDist = 0;
+
+        function getFitTransform() {{
+          const fitScale = Math.min(canvas.width / snap.w, canvas.height / snap.h);
+          const totalScale = fitScale * userZoom;
+          const offsetX = (canvas.width - snap.w * fitScale) / 2 + panX;
+          const offsetY = (canvas.height - snap.h * fitScale) / 2 + panY;
+          return {{ totalScale, offsetX, offsetY }};
+        }}
 
         statusPill.textContent = `USeP OBRERO · Day ${{snap.day}}/90 (${{snap.weekday}}) · ${{snap.clock}} · ${{snap.phase_name}} · On Campus: ${{snap.agents.length}}`;
 
@@ -158,9 +168,10 @@ def render_interactive_campus(
           const rect = canvas.getBoundingClientRect();
           const cx = (clientX - rect.left) * (canvas.width / rect.width);
           const cy = (clientY - rect.top) * (canvas.height / rect.height);
+          const {{ totalScale, offsetX, offsetY }} = getFitTransform();
           return {{
-            x: (cx - panX) / scale,
-            y: (cy - panY) / scale,
+            x: (cx - offsetX) / totalScale,
+            y: (cy - offsetY) / totalScale,
           }};
         }}
 
@@ -178,7 +189,7 @@ def render_interactive_campus(
             `;
             return;
           }}
-          if (activeZoneKey && snap.zone_stats[activeZoneKey]) {{
+          if (activeZoneKey && snap.zone_stats && snap.zone_stats[activeZoneKey]) {{
             const z = snap.zone_stats[activeZoneKey];
             const riskText = z.zone_risk !== null && z.zone_risk !== undefined ? `${{z.zone_risk}}x` : "N/A";
             const evLines = z.recent_events && z.recent_events.length
@@ -210,25 +221,50 @@ def render_interactive_campus(
           `;
         }}
 
+        function drawTrees() {{
+          const treeCoords = [
+            [140, 120], [220, 140], [310, 110], [490, 95], [890, 95], [1060, 125], [1170, 150],
+            [150, 250], [270, 260], [1120, 255], [1220, 270], [150, 540], [270, 560], [490, 650],
+            [890, 650], [1070, 620], [1190, 540], [1220, 440], [530, 180], [860, 180]
+          ];
+          for (const [tx, ty] of treeCoords) {{
+            ctx.fillStyle = "rgba(30, 58, 28, 0.45)";
+            ctx.beginPath();
+            ctx.arc(tx + 3, ty + 5, 14, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#457b37";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 14, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#67a44e";
+            ctx.beginPath();
+            ctx.arc(tx - 3, ty - 3, 8, 0, Math.PI * 2);
+            ctx.fill();
+          }}
+        }}
+
         function draw() {{
           ctx.save();
           ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.fillStyle = "#16241b";
+          ctx.fillStyle = "#0b1120";
           ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-          ctx.translate(panX, panY);
-          ctx.scale(scale, scale);
+          const {{ totalScale, offsetX, offsetY }} = getFitTransform();
+          ctx.translate(offsetX, offsetY);
+          ctx.scale(totalScale, totalScale);
 
-          // Campus ground & roads
-          ctx.fillStyle = "#5c8d52";
+          // Campus ground & perimeter roads
+          ctx.fillStyle = "#72a559";
           ctx.fillRect(0, 0, snap.w, snap.h);
-          ctx.fillStyle = "#334155";
-          ctx.fillRect(0, 0, snap.w, 36);
-          ctx.fillRect(0, snap.h - 30, snap.w, 30);
+          ctx.fillStyle = "#475569";
+          ctx.fillRect(0, 0, snap.w, 38);
+          ctx.fillRect(0, snap.h - 32, snap.w, 32);
 
-          // Walkways to Big Oval
-          ctx.strokeStyle = "#cbd5e1";
-          ctx.lineWidth = 10;
+          // Walkways from buildings to Big Oval
+          ctx.strokeStyle = "#d6cbb8";
+          ctx.lineWidth = 14;
           for (const z of Object.values(snap.zones)) {{
             if (z.kind === "oval") continue;
             ctx.beginPath();
@@ -237,53 +273,82 @@ def render_interactive_campus(
             ctx.stroke();
           }}
 
-          // Big Oval
-          const oval = snap.zones["OVAL"];
-          ctx.fillStyle = "#7c3f34";
+          drawTrees();
+
+          // Big Oval track & field
+          ctx.fillStyle = "#b05846";
           ctx.beginPath();
-          ctx.ellipse(snap.cx, snap.cy, 210, 96, 0, 0, Math.PI * 2);
+          ctx.ellipse(snap.cx, snap.cy, 212, 98, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = activeZoneKey === "OVAL" ? "#60a5fa" : "#f8fafc";
+          ctx.strokeStyle = activeZoneKey === "OVAL" ? "#38bdf8" : "#f8fafc";
           ctx.lineWidth = activeZoneKey === "OVAL" ? 4 : 2;
           ctx.stroke();
 
-          ctx.fillStyle = "#3f7d44";
+          ctx.fillStyle = "#569649";
           ctx.beginPath();
-          ctx.ellipse(snap.cx, snap.cy, 165, 62, 0, 0, Math.PI * 2);
+          ctx.ellipse(snap.cx, snap.cy, 168, 62, 0, 0, Math.PI * 2);
           ctx.fill();
+
+          ctx.strokeStyle = "rgba(248, 250, 252, 0.75)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(snap.cx - 95, snap.cy - 34, 190, 68);
+          ctx.beginPath();
+          ctx.moveTo(snap.cx, snap.cy - 34);
+          ctx.lineTo(snap.cx, snap.cy + 34);
+          ctx.stroke();
 
           ctx.fillStyle = "#ffffff";
           ctx.font = "bold 12px Inter, sans-serif";
           ctx.textAlign = "center";
-          ctx.fillText("BIG OVAL", snap.cx, snap.cy - 32);
-          ctx.fillText("MAIN GATE", 56, 446);
+          ctx.fillText("BIG OVAL", snap.cx, snap.cy - 44);
 
           // Buildings & Colleges
           for (const [key, z] of Object.entries(snap.zones)) {{
             if (key === "OVAL") continue;
-            ctx.fillStyle = "rgba(15, 23, 42, 0.35)";
+            ctx.fillStyle = "rgba(15, 23, 42, 0.28)";
             ctx.fillRect(z.x + 5, z.y + 6, z.w, z.h);
 
-            ctx.fillStyle = "#e2e8f0";
+            ctx.fillStyle = "#e5e7eb";
             ctx.fillRect(z.x, z.y, z.w, z.h);
 
             ctx.fillStyle = z.color;
             ctx.fillRect(z.x, z.y, z.w, 9);
 
-            ctx.strokeStyle = activeZoneKey === key ? "#60a5fa" : "#0f172a";
-            ctx.lineWidth = activeZoneKey === key ? 3.5 : 1.5;
+            ctx.strokeStyle = activeZoneKey === key ? "#38bdf8" : "#1e293b";
+            ctx.lineWidth = activeZoneKey === key ? 3.5 : 2;
             ctx.strokeRect(z.x, z.y, z.w, z.h);
 
             ctx.fillStyle = "#0f172a";
             ctx.font = "bold 12px Inter, sans-serif";
-            ctx.fillText(z.label, z.x + z.w / 2, z.y + z.h / 2 + 6);
+            ctx.fillText(z.label, z.x + z.w / 2, z.y + z.h / 2 + 5);
+
+            const zs = snap.zone_stats && snap.zone_stats[key];
+            if (zs && zs.present > 0) {{
+              const tagText = zs.I > 0 ? `${{zs.present}} std · ${{zs.I}} inf` : `${{zs.present}} std`;
+              ctx.fillStyle = zs.I > 0 ? "rgba(185, 28, 28, 0.9)" : "rgba(15, 23, 42, 0.85)";
+              ctx.fillRect(z.x + z.w / 2 - 42, z.y + z.h + 4, 84, 16);
+              ctx.fillStyle = "#ffffff";
+              ctx.font = "bold 10px Inter, sans-serif";
+              ctx.fillText(tagText, z.x + z.w / 2, z.y + z.h + 15);
+            }}
+          }}
+
+          // Oval occupancy tag
+          const ovalStats = snap.zone_stats && snap.zone_stats["OVAL"];
+          if (ovalStats && ovalStats.present > 0) {{
+            const oText = ovalStats.I > 0 ? `${{ovalStats.present}} std · ${{ovalStats.I}} inf` : `${{ovalStats.present}} std`;
+            ctx.fillStyle = ovalStats.I > 0 ? "rgba(185, 28, 28, 0.9)" : "rgba(15, 23, 42, 0.85)";
+            ctx.fillRect(snap.cx - 44, snap.cy + 40, 88, 16);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 10px Inter, sans-serif";
+            ctx.fillText(oText, snap.cx, snap.cy + 51);
           }}
 
           // Animated student agents filtered by selected disease states
           for (const a of snap.agents) {{
             if (!visibleSet.has(a.state)) continue;
             if (a.state === "I") {{
-              ctx.fillStyle = "rgba(231, 76, 60, 0.24)";
+              ctx.fillStyle = "rgba(231, 76, 60, 0.25)";
               ctx.beginPath();
               ctx.arc(a.x, a.y, 11, 0, Math.PI * 2);
               ctx.fill();
@@ -328,20 +393,20 @@ def render_interactive_campus(
         canvas.addEventListener("wheel", (e) => {{
           e.preventDefault();
           const factor = e.deltaY < 0 ? 1.12 : 0.89;
-          scale = Math.max(0.65, Math.min(3.0, scale * factor));
+          userZoom = Math.max(0.65, Math.min(3.0, userZoom * factor));
           draw();
         }}, {{ passive: false }});
 
         document.getElementById("zoom-in").addEventListener("click", () => {{
-          scale = Math.min(3.0, scale * 1.15);
+          userZoom = Math.min(3.0, userZoom * 1.15);
           draw();
         }});
         document.getElementById("zoom-out").addEventListener("click", () => {{
-          scale = Math.max(0.65, scale * 0.85);
+          userZoom = Math.max(0.65, userZoom * 0.85);
           draw();
         }});
         document.getElementById("reset-view").addEventListener("click", () => {{
-          scale = 1.0;
+          userZoom = 1.0;
           panX = 0.0;
           panY = 0.0;
           selectedStudent = null;
@@ -382,8 +447,8 @@ def render_interactive_campus(
             }}
           }}
           if (!hitZone) {{
-            const dx = (pt.x - snap.cx) / 210;
-            const dy = (pt.y - snap.cy) / 96;
+            const dx = (pt.x - snap.cx) / 212;
+            const dy = (pt.y - snap.cy) / 98;
             if (dx * dx + dy * dy <= 1.0) hitZone = "OVAL";
           }}
           activeZoneKey = hitZone;
