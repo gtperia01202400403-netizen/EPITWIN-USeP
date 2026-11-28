@@ -9,6 +9,7 @@ from sim_engine import (
     BUILDING_KEYS,
     COLLEGES,
     MAX_DAYS,
+    PHASE_NAMES,
     RULE_KEYS,
     RULE_LABELS,
     SCENARIOS,
@@ -32,6 +33,10 @@ st.markdown(
       .stApp {
         background-color: #090e1a;
         color: #e2e8f0;
+      }
+      [data-testid="stSidebar"] {
+        background-color: #0f172a;
+        border-right: 1px solid rgba(148, 163, 184, 0.18);
       }
       .research-banner {
         background: #101827;
@@ -138,7 +143,10 @@ with st.sidebar:
 
 # Top transport bar
 t1, t2, t3, t4, t5, t6 = st.columns([1.1, 1.1, 1.1, 1.2, 1.3, 4.2])
-if t1.button("Start" if not st.session_state.running and sim.tick == 0 else ("Resume" if not st.session_state.running else "Pause"), use_container_width=True):
+if t1.button(
+    "Start" if not st.session_state.running and sim.tick == 0 else ("Resume" if not st.session_state.running else "Pause"),
+    use_container_width=True,
+):
     if sim.tick > 0 and not st.session_state.running:
         sim.log("Control", -1, "Resumed", "CAMPUS")
     elif sim.tick == 0 and not st.session_state.running:
@@ -394,8 +402,12 @@ with tab_analytics:
 
     st.markdown("#### Cumulative Cases vs. Active Infectious")
     fig_trend = go.Figure()
-    fig_trend.add_trace(go.Scatter(x=df_hist["day"], y=df_hist["cum_cases"], name="Cumulative Cases", line=dict(color="#3b82f6", width=2.2)))
-    fig_trend.add_trace(go.Scatter(x=df_hist["day"], y=df_hist["I"], name="Active Infectious (I)", line=dict(color="#e74c3c", width=2.2)))
+    fig_trend.add_trace(
+        go.Scatter(x=df_hist["day"], y=df_hist["cum_cases"], name="Cumulative Cases", line=dict(color="#3b82f6", width=2.2))
+    )
+    fig_trend.add_trace(
+        go.Scatter(x=df_hist["day"], y=df_hist["I"], name="Active Infectious (I)", line=dict(color="#e74c3c", width=2.2))
+    )
     fig_trend.update_layout(
         height=320,
         margin=dict(l=12, r=12, t=20, b=24),
